@@ -1,0 +1,1 @@
+ALTER TABLE "Asset" ADD COLUMN "pinMustChange" BOOLEAN NOT NULL DEFAULT false;

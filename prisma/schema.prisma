@@ -86,6 +86,7 @@ model Asset {
   cardName           String?
   activationHash     String?
   pinHash            String?
+  pinMustChange      Boolean     @default(false)
   pinFailedAttempts  Int         @default(0)
   pinLockedUntil     DateTime?
   destinationUrl     String?

@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
 import { jsonError, rateLimited } from "@/lib/http";
 import { resolveToGoogle5StarReviewLink } from "@/lib/google-review-link";
 const schema = z.object({
   activationCode: z.string().min(10),
   pin: z.string().regex(/^\d{4}$/).optional(),
+  currentPin: z.string().regex(/^\d{4}$/).optional(),
   businessName: z.string().trim().min(2).max(100),
   category: z.string().trim().min(1).max(80),
   tagline: z.string().max(180).optional(),
@@ -23,10 +23,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const asset = await db.asset.findUnique({ where: { publicCode: code } });
   if (!asset || asset.status !== "PENDING" || !asset.activationHash) return jsonError("This card is unavailable for activation.", 404);
   if (!(await bcrypt.compare(body.data.activationCode, asset.activationHash))) return jsonError("Activation code is incorrect.", 401);
-  if (!asset.pinHash && !body.data.pin) return jsonError("Set a four-digit card editing PIN.");
-  const session = await getSession();
-  if (session && session.role === "RESELLER" && asset.assignedToId !== session.sub) return jsonError("This card is assigned to another reseller.", 403);
-  if (!session && asset.assignedToId) return jsonError("Sign in as the assigned reseller to activate this card.", 401);
+  if ((!asset.pinHash || asset.pinMustChange) && !body.data.pin) return jsonError("Set a new four-digit card editing PIN.");
+  if (asset.pinMustChange && (!body.data.currentPin || !asset.pinHash || !(await bcrypt.compare(body.data.currentPin, asset.pinHash)))) return jsonError("The default PIN is incorrect.", 401);
   const { activationCode: _secret, ...data } = body.data;
 
   // Auto-convert destinationUrl to 5-star Google Review link if it's a Google Maps / review URL
@@ -80,7 +78,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       where: { id: asset.id, status: "PENDING" },
       data: {
         status: "ACTIVE",
-        pinHash: asset.pinHash || await bcrypt.hash(data.pin!, 12),
+        pinHash: asset.pinMustChange || !asset.pinHash ? await bcrypt.hash(data.pin!, 12) : asset.pinHash,
+        pinMustChange: false,
         activationHash: null,
         businessId: business.id,
         destinationUrl: finalDestinationUrl,

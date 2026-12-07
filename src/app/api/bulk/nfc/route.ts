@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
         const row = data.rows?.[i];
         let businessId = data.businessId;
         if (!businessId && row?.businessName) businessId = (await tx.business.create({ data: { name: row.businessName, category: "Business" } })).id;
-        const asset = await tx.asset.create({ data: { publicCode: credential.publicCode, type: "NFC", status: "PENDING", serialNumber: credential.serial, cardName: row?.cardName, activationHash: await bcrypt.hash(credential.activationCode, 10), pinHash: await bcrypt.hash(credential.pin, 10), assignedToId, businessId, destinationUrl: row?.destinationUrl }, select: { id: true } });
+        const asset = await tx.asset.create({ data: { publicCode: credential.publicCode, type: "NFC", status: "PENDING", serialNumber: credential.serial, cardName: row?.cardName, activationHash: await bcrypt.hash(credential.activationCode, 10), pinHash: await bcrypt.hash(credential.pin, 10), pinMustChange: true, assignedToId, businessId, destinationUrl: row?.destinationUrl }, select: { id: true } });
         await tx.generationBatchItem.create({ data: { batchId: created.id, assetId: asset.id, serial: credential.serial } });
         await tx.inventoryMovement.create({ data: { assetId: asset.id, actorId: user.sub, action: "BULK_NFC_CREATED", details: { batchId: created.id, template: data.template } } });
       }
